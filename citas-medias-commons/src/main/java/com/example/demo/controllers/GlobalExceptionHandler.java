@@ -99,6 +99,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(status).body(response);
     }
     
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalStateException(IllegalStateException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(HttpStatus.CONFLICT.value(), e.getMessage()));
+    }
+    
     @ExceptionHandler(RetryableException.class)
     public ResponseEntity<ErrorResponse> handleRetryable(RetryableException e) {
     	log.error("Servicio remoto no disponible o no responde: " + e.getMessage());

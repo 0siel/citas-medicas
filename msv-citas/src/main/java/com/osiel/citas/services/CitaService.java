@@ -5,5 +5,7 @@ import com.osiel.citas.dtos.CitaRequest;
 import com.osiel.citas.dtos.CitaResponse;
 
 public interface CitaService extends CrudService<CitaRequest, CitaResponse> {
+	
+	public CitaResponse actualizarEstatus(Long idCita, Long idStatusCita);
 
 }

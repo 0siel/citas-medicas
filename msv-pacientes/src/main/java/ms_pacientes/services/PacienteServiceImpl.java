@@ -17,6 +17,7 @@ import com.example.demo.enums.EstadoRegistro;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import ms_pacientes.clients.CitaClient;
 import ms_pacientes.mappers.PacienteMapper;
 import ms_pacientes.pacientes.entities.Paciente;
 import ms_pacientes.repositories.PacienteRepository;
@@ -28,6 +29,7 @@ import ms_pacientes.repositories.PacienteRepository;
 public class PacienteServiceImpl implements PacienteService {
 	private final PacienteRepository pacienteRepository;
 	private final PacienteMapper pacienteMapper;
+	private final CitaClient citaClient;
 	
 	@Override
 	public List<PacienteResponse> listar() {
@@ -87,10 +89,17 @@ public class PacienteServiceImpl implements PacienteService {
 	public void eliminar(Long id) {
 		Paciente paciente = getPacienteOrThrow(id);
 		
-		paciente.setEstadoRegistro(EstadoRegistro.ELIMINADO);
-		
-		pacienteRepository.save(paciente);
-		//pacienteRepository.delete(getPacienteOrThrow(id));
+		Boolean puedeEliminar = citaClient.puedeEliminarPaciente(id);
+
+	    if (puedeEliminar == null || !puedeEliminar) {
+	        log.warn("Bloqueo de eliminación: El paciente {} tiene citas activas.", id);
+	        throw new IllegalStateException("No se puede eliminar al paciente porque tiene citas confirmadas o en curso.");
+	    }
+
+	    paciente.setEstadoRegistro(EstadoRegistro.ELIMINADO);
+	    pacienteRepository.save(paciente);
+	    
+	    log.info("Paciente con ID {} marcado como ELIMINADO.", id);
 		
 	}
 	
@@ -175,9 +184,7 @@ public class PacienteServiceImpl implements PacienteService {
 	    return String.format("EXP-%s%s%02d%d", apePart, nomPart, anioShort, random);
 	}
 
-	/**
-	 * Utilidad para eliminar acentos y diéresis usando Normalizer.
-	 */
+	
 	private static String eliminarAcentos(String texto) {
 	    if (texto == null) return "";
 	    String normalizado = Normalizer.normalize(texto, Normalizer.Form.NFD);

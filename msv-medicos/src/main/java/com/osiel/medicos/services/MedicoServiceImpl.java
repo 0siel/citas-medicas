@@ -11,6 +11,7 @@ import com.example.demo.dto.MedicoResponse;
 import com.example.demo.dto.PacienteResponse;
 import com.example.demo.enums.DisponibilidadMedico;
 import com.example.demo.enums.EstadoRegistro;
+import com.osiel.medicos.clients.CitaClient;
 import com.osiel.medicos.entities.Medico;
 import com.osiel.medicos.mappers.MedicoMapper;
 import com.osiel.medicos.repositories.MedicoRepository;
@@ -26,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 public class MedicoServiceImpl implements MedicoService{
 	private final MedicoMapper medicoMapper;
 	private final MedicoRepository medicoRepository;
+	private final CitaClient citaClient;
 	
 	@Override
 	public List<MedicoResponse> listar() {
@@ -67,10 +69,19 @@ public class MedicoServiceImpl implements MedicoService{
 	@Override
 	public void eliminar(Long id) {
 		Medico medico = getMedicoOrThrow(id);
-		
-		medico.setEstadoRegistro(EstadoRegistro.ELIMINADO);
-		
-		Medico updatedMedico = medicoRepository.save(medico);
+
+	    
+	    Boolean puedeEliminar = citaClient.puedeEliminarMedico(id);
+
+	    if (puedeEliminar == null || !puedeEliminar) {
+	        log.warn("Intento fallido de eliminar médico {}. Tiene citas críticas pendientes.", id);
+	        throw new IllegalStateException("No se puede eliminar al médico porque tiene citas confirmadas o en curso.");
+	    }
+
+	    medico.setEstadoRegistro(EstadoRegistro.ELIMINADO);
+	    medicoRepository.save(medico);
+	    
+	    log.info("Médico con ID {} marcado como ELIMINADO exitosamente.", id);
 		
 	}
 

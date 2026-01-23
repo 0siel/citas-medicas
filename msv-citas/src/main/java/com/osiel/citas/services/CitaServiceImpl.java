@@ -1,9 +1,13 @@
 package com.osiel.citas.services;
 
+import java.lang.annotation.ElementType;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.yaml.snakeyaml.Yaml;
 
 import com.example.demo.clients.MedicoClient;
 import com.example.demo.clients.PacienteClient;
@@ -17,7 +21,7 @@ import com.osiel.citas.entities.Cita;
 import com.osiel.citas.mappers.CitaMapper;
 import com.osiel.citas.repositories.CitaRepository;
 
-import jakarta.transaction.Transactional;
+
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -58,42 +62,117 @@ public class CitaServiceImpl implements CitaService {
 	}
 
 	@Override
+	@Transactional
 	public CitaResponse registrar(CitaRequest request) {
-		log.info("registrando cita {}", request );
+		log.info("Registrando cita... paciente {}  medico {}", request.idPaciente(), request.idMedico());
 		
 		PacienteResponse pacienteResponse = getPacienteResponse(request.idPaciente());
 		
 		MedicoResponse medicoResponse = getMedicoResponse(request.idMedico());
 		
+		List<EstadoCita> estadosActivos = List.of(EstadoCita.PENDIENTE,EstadoCita.CONFIRMADA, EstadoCita.EN_CURSO);
+		
+		boolean tieneCitaActiva = citaRepository.existsByIdPacienteAndEstadoCitaInAndEstadoRegistro(
+				pacienteResponse.id(), 
+				estadosActivos,
+				EstadoRegistro.ACTIVO);
+		
+		if (tieneCitaActiva) {
+	        throw new IllegalArgumentException("El paciente ya cuenta con una cita en proceso (Pendiente, Confirmada o En Curso).");
+	    }
+		
+		if (!medicoResponse.disponibilidad().equals("DISPONIBLE")) {
+	        throw new IllegalArgumentException("El médico seleccionado no se encuentra disponible para nuevas citas.");
+	    }
+		
+		medicoClient.actualizarDisponibilidad(request.idMedico(), 5L);
 		
 		
+		Cita citaToSave = citaMapper.requestToEntity(request);
+		citaToSave.setEstadoCita(EstadoCita.PENDIENTE);
+		citaToSave.setEstadoRegistro(EstadoRegistro.ACTIVO);
+		Cita citaGuardada = citaRepository.save(citaToSave);
 		
-		Cita cita = citaRepository.save(citaMapper.requestToEntity(request));
+		log.info("Cita guardada exitosamente con el id: "+ citaGuardada.getId());
 		
-		log.info("Cita registrada");
-		return citaMapper.entityToResponse(cita, pacienteResponse, medicoResponse);
-		
+		return citaMapper.entityToResponse(citaGuardada, pacienteResponse, medicoResponse);
 		
 	}
+	
 
 	@Override
+	@Transactional
 	public CitaResponse actualizar(CitaRequest request, Long id) {
-		Cita cita = getCitaOrThrow(id);
+		Cita cita = citaRepository.findByIdAndEstadoRegistro(id, EstadoRegistro.ACTIVO).orElseThrow(()-> new NoSuchElementException("Cita no encontrada con el id: " + id));
 		
-		PacienteResponse pacienteResponse = getPacienteResponse(request.idPaciente());
-		MedicoResponse medicoResponse = getMedicoResponse(request.idMedico());
+		if(cita.getEstadoCita() != EstadoCita.PENDIENTE) {
+			throw new IllegalArgumentException("Solo de pueden modificar los datos de las citas en estado PENDIENTE");
+		}
 		
-		log.info("Actualizando cita {}", cita);
+		Long idPacienteAnterior = cita.getIdPaciente();
+		Long idMedicoAnterior = cita.getIdMedico();
 		
-		EstadoCita estadoCita = EstadoCita.fromCodigo(request.idEstadoCita());
+		if(!idPacienteAnterior.equals(request.idPaciente())) {
+			validarPacienteParaCita(request.idPaciente());
+			
+			cita.setIdPaciente(request.idPaciente());
+			log.info("Cita reasignada del paciente {} al paciente {}", idPacienteAnterior, request.idPaciente());
+			
+			
+		}
 		
-		Cita citaActualizada = citaMapper.updateEntityFromRequest(request, cita, estadoCita);
+		if(!idMedicoAnterior.equals(request.idMedico())) {
+			MedicoResponse nuevoMedico = getMedicoResponse(request.idMedico());
+			if(!nuevoMedico.disponibilidad().equals("DISPONIBLE")) {
+				throw new IllegalArgumentException();
+			}
+			
+			medicoClient.actualizarDisponibilidad(request.idMedico(), 5L);
+			
+			medicoClient.actualizarDisponibilidad(idMedicoAnterior, 1L);
+			
+			cita.setIdMedico(request.idMedico());
+			log.info("Cita reasignada del médico {} al nuevo medico {}", idMedicoAnterior, request.idMedico());
+			
+		}
 		
-		log.info("Guardando cita actualizada");
+		cita.setSintomas(request.sintomas());
+		cita.setFechaCita(request.fechaCita());
 		
-		return citaMapper.entityToResponse(citaActualizada, pacienteResponse, medicoResponse);
+		Cita citaActualizada = citaRepository.save(cita);
+		
+		return citaMapper.entityToResponse(citaActualizada, 
+				getPacienteResponse(citaActualizada.getIdPaciente()),
+				getMedicoResponse(citaActualizada.getIdMedico()));
 			
 		
+	}
+	
+	@Transactional
+	public CitaResponse actualizarEstatus(Long idCita, Long idStatusCita) {
+		// TODO Auto-generated method stub
+		Cita cita = citaRepository.findByIdAndEstadoRegistro(idCita, EstadoRegistro.ACTIVO).orElseThrow(()-> new NoSuchElementException("Cita no encontrada con ID: " + idCita));
+		
+		EstadoCita estadoAnterior = cita.getEstadoCita();
+		EstadoCita nuevoEstado = EstadoCita.fromCodigo(idStatusCita);
+		
+		if (estadoAnterior == EstadoCita.FINALIZADA || estadoAnterior == EstadoCita.CANCELADA) {
+	        throw new IllegalArgumentException("La cita se encuentra en un estado terminal (" + estadoAnterior + ") y no puede ser modificada.");
+	    }
+		
+		validarTransicion(estadoAnterior, nuevoEstado);
+		sincronizarDisponibilidadMedico(cita.getIdMedico(), nuevoEstado);
+		
+	
+		cita.setEstadoCita(nuevoEstado);
+		Cita actualizadaCita = citaRepository.save(cita);
+		
+		return citaMapper.entityToResponse(
+				actualizadaCita,
+				getPacienteResponse(cita.getIdPaciente()),
+				getMedicoResponse(cita.getIdMedico())
+				
+				);
 	}
 
 	@Override
@@ -101,10 +180,12 @@ public class CitaServiceImpl implements CitaService {
 		log.info("Buscando cita a eliminar");
 		Cita citaACancelar = getCitaOrThrow(id);
 		
-		log.info("Actualizando estado de cita a Eliminado");
-		citaACancelar.setEstadoCita(EstadoCita.CANCELADA);
+		actualizarEstatus(id, 5L);
 		
-		citaRepository.save(citaACancelar);
+		citaACancelar.setEstadoRegistro(EstadoRegistro.ELIMINADO);
+		
+		
+		
 		
 	}
 	
@@ -122,6 +203,41 @@ public class CitaServiceImpl implements CitaService {
 	
 	private MedicoResponse getMedicoResponse(Long id) {
 		return medicoClient.obtenerMedicoPorId(id);
+	}
+
+	
+	
+	private void validarTransicion(EstadoCita actual, EstadoCita nuevo) {
+	    boolean valida = switch (actual) {
+	        case PENDIENTE -> (nuevo == EstadoCita.CONFIRMADA || nuevo == EstadoCita.CANCELADA);
+	        case CONFIRMADA -> (nuevo == EstadoCita.EN_CURSO || nuevo == EstadoCita.CANCELADA);
+	        case EN_CURSO -> (nuevo == EstadoCita.FINALIZADA);
+	        default -> false;
+	    };
+
+	    if (!valida) {
+	        throw new IllegalArgumentException("Transición no permitida: de " + actual + " a " + nuevo);
+	    }
+	}
+	
+	private void sincronizarDisponibilidadMedico(Long idMedico, EstadoCita nuevoEstadoCita) {
+	    switch (nuevoEstadoCita) {
+	        case EN_CURSO -> 
+	            medicoClient.actualizarDisponibilidad(idMedico, 2L); // EN_CONSULTA
+	        case FINALIZADA, CANCELADA -> 
+	            medicoClient.actualizarDisponibilidad(idMedico, 1L); // DISPONIBLE	    
+		default -> throw new IllegalArgumentException("Unexpected value: " + nuevoEstadoCita);
+	    }
+	}
+	
+	private void validarPacienteParaCita(Long idPaciente) {
+		List<EstadoCita> estadosActivos = List.of(EstadoCita.PENDIENTE, EstadoCita.CONFIRMADA, EstadoCita.EN_CURSO);
+		
+		boolean tieneCitaActiva = citaRepository.existsByIdPacienteAndEstadoCitaInAndEstadoRegistro(idPaciente, estadosActivos, EstadoRegistro.ACTIVO);
+		
+		if(tieneCitaActiva) {
+			throw new IllegalArgumentException("El paciente " + idPaciente + " ya cuenta con una cita en proceso");
+		}
 	}
 
 }
