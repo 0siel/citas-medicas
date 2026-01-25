@@ -1,9 +1,12 @@
-server:
-  port: 8090
-
 spring:
   application:
     name: api-gateway
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://localhost:9000/oauth2/jwks			
 
   cloud:
     loadbalancer:
@@ -31,6 +34,8 @@ spring:
             - Path=/api/citas/**
           filters:
             - StripPrefix=2
+server:
+  port: 8090
 eureka:
   client:
     service-url:

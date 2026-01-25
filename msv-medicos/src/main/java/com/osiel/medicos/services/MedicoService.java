@@ -9,7 +9,7 @@ import com.example.demo.services.CrudService;
 
 public interface MedicoService extends CrudService<MedicoRequest, MedicoResponse>  {
 
-	MedicoResponse obtenerMedicoPorIdSinEstado(Long id);
+	MedicoResponse  obtenerMedicoPorIdSinEstado(Long id);
 	
 	void actualizarDisponibilidad(Long id, Long idDisponibilidad);
 

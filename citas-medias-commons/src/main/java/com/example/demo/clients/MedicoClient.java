@@ -18,7 +18,7 @@ public interface MedicoClient{
 	MedicoResponse obtenerMedicoPorId(@PathVariable Long id);
 	
 	@GetMapping("/id-medico/{id}")
-	MedicoResponse obtenerMedicoSinEstado(@PathVariable Long id);
+	MedicoResponse obtenerMedicoPorIdSinEstado(@PathVariable Long id);
 	
 	@PutMapping("/{id}/disponibilidad")
 	void actualizarDisponibilidad(

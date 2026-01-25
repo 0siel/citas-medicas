@@ -41,7 +41,7 @@ public class CitaServiceImpl implements CitaService {
 				cita -> citaMapper.entityToResponse(
 						cita, 
 						getPacienteResponseSinEstado(cita.getIdPaciente()),
-						getMedicoResponse(cita.getIdMedico())
+						getMedicoResponseSinEstado(cita.getIdMedico())
 						))
 										.toList();
 	
@@ -70,7 +70,7 @@ public class CitaServiceImpl implements CitaService {
 		
 		MedicoResponse medicoResponse = getMedicoResponse(request.idMedico());
 		
-		List<EstadoCita> estadosActivos = List.of(EstadoCita.PENDIENTE,EstadoCita.CONFIRMADA, EstadoCita.EN_CURSO);
+		List<EstadoCita> estadosActivos = List.of(EstadoCita.PENDIENTE, EstadoCita.CONFIRMADA, EstadoCita.EN_CURSO);
 		
 		boolean tieneCitaActiva = citaRepository.existsByIdPacienteAndEstadoCitaInAndEstadoRegistro(
 				pacienteResponse.id(), 
@@ -186,7 +186,6 @@ public class CitaServiceImpl implements CitaService {
 		
 		
 		
-		
 	}
 	
 	private Cita getCitaOrThrow(Long id) {
@@ -203,6 +202,10 @@ public class CitaServiceImpl implements CitaService {
 	
 	private MedicoResponse getMedicoResponse(Long id) {
 		return medicoClient.obtenerMedicoPorId(id);
+	}
+	
+	private MedicoResponse getMedicoResponseSinEstado(Long id) {
+		return medicoClient.obtenerMedicoPorIdSinEstado(id);
 	}
 
 	
@@ -226,7 +229,6 @@ public class CitaServiceImpl implements CitaService {
 	            medicoClient.actualizarDisponibilidad(idMedico, 2L); // EN_CONSULTA
 	        case FINALIZADA, CANCELADA -> 
 	            medicoClient.actualizarDisponibilidad(idMedico, 1L); // DISPONIBLE	    
-		default -> throw new IllegalArgumentException("Unexpected value: " + nuevoEstadoCita);
 	    }
 	}
 	

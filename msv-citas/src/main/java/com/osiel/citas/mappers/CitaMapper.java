@@ -85,17 +85,20 @@ if(entity == null) return null;
 	}
 	
 	private DatosPaciente datosPacienteFromPacienteResponse(PacienteResponse paciente) {
-		if(paciente== null) return null;
-		
-		return new DatosPaciente(
-				paciente.nombre(),
-				paciente.numeroExpediente(),
-				paciente.edad() + " años",
-				paciente.peso() + "kg.",
-				paciente.estatura() + "m.",
-				paciente.imc() + "Estado salud", //<--- insertar el estado de obesidad de acuerdo a tabla imc
-				paciente.telefono()
-				);
+	    if (paciente == null) return null;
+
+	    
+	    String diagnosticoIMC = obtenerDiagnosticoIMC(paciente.imc());
+
+	    return new DatosPaciente(
+	            paciente.nombre(),
+	            paciente.numeroExpediente(),
+	            paciente.edad() + " años",
+	            paciente.peso() + "kg.",
+	            paciente.estatura() + "m.",
+	            String.format("%.2f - %s", paciente.imc(), diagnosticoIMC), 
+	            paciente.telefono()
+	    );
 	}
 	
 	private DatosMedico datosMedicoFromMedicoResponse(MedicoResponse medico) {
@@ -106,6 +109,24 @@ if(entity == null) return null;
 				medico.cedulaProfesional(),
 				medico.especialidad()
 				);
+	}
+	
+	private String obtenerDiagnosticoIMC(Double imc) {
+	    if (imc == null) return "Sin datos";
+
+	    if (imc < 18.5) {
+	        return "Bajo peso";
+	    } else if (imc <= 24.9) {
+	        return "Normal";
+	    } else if (imc <= 29.9) {
+	        return "Sobre peso";
+	    } else if (imc <= 34.9) {
+	        return "Obesidad I";
+	    } else if (imc <= 39.9) {
+	        return "Obesidad II";
+	    } else {
+	        return "Obesidad Extrema III";
+	    }
 	}
 
 }

@@ -7,6 +7,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "msv-citas")
 public interface CitaClient {
 
-    @GetMapping("/api/citas/validar-eliminacion-medico/{id}")
+    @GetMapping("/validar-eliminacion-medico/{id}")
     Boolean puedeEliminarMedico(@PathVariable("id") Long id);
 }
